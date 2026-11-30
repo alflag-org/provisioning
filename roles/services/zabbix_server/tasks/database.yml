@@ -92,7 +92,7 @@
     not ansible_check_mode or
     (zabbix_server_schema.query_result is defined and zabbix_server_schema.query_result[0].version_tables == 1)
 
-- name: Require the schema shipped in the selected RC2 package
+- name: Require the schema shipped in the pinned Zabbix release
   ansible.builtin.assert:
     that:
       - zabbix_server_dbversion.query_result[0].mandatory | int == zabbix_schema_version | int

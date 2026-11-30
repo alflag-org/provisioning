@@ -9,30 +9,35 @@
       - zabbix_agent_psks.values() | list | unique | length == zabbix_agent_psks | length
   no_log: true
 
-- name: Configure the official RC2 package repository
-  ansible.builtin.include_role:
-    name: components/zabbix_repository  # noqa role-name[path]
-    public: true
-
 - name: Inspect installed packages
   ansible.builtin.package_facts:
     manager: apt
 
-- name: Refuse implicit agent upgrades and downgrades
+- name: Allow only the reviewed agent release transition
   ansible.builtin.assert:
     that:
       - >-
+        'zabbix-server-pgsql' not in ansible_facts.packages or
+        ansible_facts.packages['zabbix-server-pgsql'][0].version == zabbix_package_version
+      - >-
         'zabbix-agent2' not in ansible_facts.packages or
-        ansible_facts.packages['zabbix-agent2'][0].version == zabbix_package_version
-    fail_msg: Agent version changes require an explicit reviewed package update.
+        ansible_facts.packages['zabbix-agent2'][0].version in
+        [zabbix_package_version, '2:8.0.0~rc2-1+ubuntu' ~ ansible_facts.distribution_version]
+    fail_msg: Upgrade the monitoring server first and verify the installed agent is on the reviewed upgrade path.
 
-- name: Install the exact RC2 agent without starting an unencrypted listener
+- name: Configure the pinned Zabbix repository
+  ansible.builtin.import_role:
+    name: components/zabbix_repository  # noqa role-name[path]
+    public: true
+
+- name: Install the pinned agent without starting an unencrypted listener
   ansible.builtin.apt:
     name: "zabbix-agent2={{ zabbix_package_version }}"
     state: present
     policy_rc_d: 101
     install_recommends: false
-  when: not ansible_check_mode or zabbix_repository_existing.stat.exists
+  notify: Restart Zabbix agent 2
+  when: not ansible_check_mode or not zabbix_repository_source.changed
 
 - name: Inspect agent configuration prerequisite
   ansible.builtin.stat:

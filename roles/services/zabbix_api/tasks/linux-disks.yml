@@ -71,10 +71,10 @@
             | selectattr('type', 'equalto', 'DEPENDENT') | list | length == 1
       loop: "{{ zabbix_linux_disk_changes }}"
 
-    # RC2 vfs.dev.get maps io_time_ms to weighted time (stat[10]), not busy
+    # vfs.dev.get maps io_time_ms to weighted time (stat[10]), not busy
     # time (stat[9]). Completed-operation rates also need the same 1m master as
     # the existing read/write time rates; the other master samples every 3m.
-    # https://github.com/zabbix/zabbix/blob/8.0.0rc2/src/go/plugins/vfs/dev/dev_get_linux.go#L346-L381
+    # https://github.com/zabbix/zabbix/blob/8.0.0/src/go/plugins/vfs/dev/dev_get_linux.go#L346-L381
     - name: Update only the disk masters and counter extraction
       community.zabbix.zabbix_itemprototype:
         template_name: "{{ zabbix_linux_disk_template }}"

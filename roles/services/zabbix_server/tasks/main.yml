@@ -11,11 +11,6 @@
       - zabbix_database is match('^[a-z][a-z0-9_]*$')
   no_log: true
 
-- name: Configure the official RC2 repository
-  ansible.builtin.include_role:
-    name: components/zabbix_repository  # noqa role-name[path]
-    public: true
-
 - name: Inspect installed packages before selecting any change
   ansible.builtin.package_facts:
     manager: apt
@@ -31,10 +26,15 @@
   ansible.builtin.assert:
     that:
       - item not in ansible_facts.packages or ansible_facts.packages[item][0].version == zabbix_package_version
-    fail_msg: Version changes require a reviewed release change and a fresh monitoring VM.
+    fail_msg: Complete the monitoring database and package upgrade before converging the server.
   loop: "{{ zabbix_server_packages }}"
 
-- name: Install PostgreSQL, PHP and the exact RC2 packages without auto-start
+- name: Configure the pinned Zabbix repository
+  ansible.builtin.import_role:
+    name: components/zabbix_repository  # noqa role-name[path]
+    public: true
+
+- name: Install PostgreSQL, PHP and the pinned Zabbix packages without auto-start
   ansible.builtin.apt:
     name: >-
       {{ zabbix_server_packages | map('regex_replace', '$', '=' ~ zabbix_package_version) | list
@@ -45,7 +45,7 @@
     state: present
     policy_rc_d: 101
     install_recommends: false
-  when: not ansible_check_mode or zabbix_repository_existing.stat.exists
+  when: not ansible_check_mode or not zabbix_repository_source.changed
 
 - name: Inspect server prerequisites for check mode
   ansible.builtin.stat:

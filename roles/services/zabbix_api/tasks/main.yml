@@ -12,7 +12,7 @@
   register: zabbix_api_identity
   check_mode: false
 
-- name: Require the API protocol shipped with RC2
+- name: Require the pinned Zabbix API version
   ansible.builtin.assert:
     that:
       - zabbix_api_identity.api.version == '8.0.0'
