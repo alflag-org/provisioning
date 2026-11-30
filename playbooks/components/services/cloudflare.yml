@@ -1,6 +1,7 @@
 ---
 - name: Converge Cloudflare host-side components
   hosts: default
+  serial: 1
   gather_facts: true
 
   roles:

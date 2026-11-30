@@ -27,10 +27,13 @@
     - name: Install cloudflared binary
       ansible.builtin.get_url:
         url: "{{ cloudflared_binary_url }}"
+        checksum: "{{ cloudflared_binary_checksums[cloudflared_binary_asset] }}"
         dest: "{{ cloudflared_binary_path }}"
         owner: root
         group: root
         mode: "0755"
+      notify: Restart cloudflared
+      tags: [cloudflared_binary]
       when: cloudflared_install_method == 'binary'
 
     - name: Ensure cloudflared config directory exists
