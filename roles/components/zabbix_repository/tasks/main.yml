@@ -41,7 +41,7 @@
 
 - name: Pin the selected Zabbix release
   ansible.builtin.copy:
-    dest: /etc/apt/preferences.d/zabbix-8.0
+    dest: /etc/apt/preferences.d/zabbix-8.0.pref
     content: |
       Package: zabbix-*
       Pin: version {{ zabbix_package_version }}

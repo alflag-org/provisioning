@@ -14,7 +14,7 @@ zabbix_retired_packages:
 resource_cleanup_task_files:
   - mysql-backup.yml
 resource_cleanup_paths: >-
-  {{ ['/usr/local/libexec/mysql-platform-status']
+  {{ ['/usr/local/libexec/mysql-platform-status', '/etc/apt/preferences.d/zabbix-8.0']
      + ([] if zabbix_managed | default(false) else zabbix_retired_paths) }}
 zabbix_retired_paths:
   - /etc/zabbix
