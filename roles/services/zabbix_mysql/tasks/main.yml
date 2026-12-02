@@ -21,7 +21,7 @@
     path: /etc/zabbix/zabbix_agent2.conf
   register: zabbix_mysql_agent_config
 
-- name: Require an installed RC2 agent
+- name: Require an installed monitoring agent
   ansible.builtin.assert:
     that:
       - zabbix_mysql_agent_config.stat.exists

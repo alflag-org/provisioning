@@ -10,12 +10,16 @@ cloudflared_metrics_port: 60123
 cloudflared_install_method: binary
 cloudflared_package: cloudflared
 cloudflared_binary_path: /usr/local/bin/cloudflared
+cloudflared_version: "2026.11.2"
 cloudflared_binary_arch_assets:
   x86_64: cloudflared-linux-amd64
   aarch64: cloudflared-linux-arm64
   arm64: cloudflared-linux-arm64
-cloudflared_binary_asset: "{{ cloudflared_binary_arch_assets.get(ansible_facts.get('architecture', ''), 'cloudflared-linux-amd64') }}"
-cloudflared_binary_url: "https://github.com/cloudflare/cloudflared/releases/latest/download/{{ cloudflared_binary_asset }}"
+cloudflared_binary_asset: "{{ cloudflared_binary_arch_assets[ansible_facts.architecture] }}"
+cloudflared_binary_url: "https://github.com/cloudflare/cloudflared/releases/download/{{ cloudflared_version }}/{{ cloudflared_binary_asset }}"
+cloudflared_binary_checksums:
+  cloudflared-linux-amd64: "sha256:56f13335143ec0e22772963290683a84a04114a35ec64cbc794a4d39ff9bb8cf"
+  cloudflared-linux-arm64: "sha256:04a7b7f08bce85d56b26ffe1fdbfbb21a074495a363d16f0783c40e25b5c5281"
 
 cloudflared_tunnel_token: null
 cloudflared_env_file_mode: "0600"

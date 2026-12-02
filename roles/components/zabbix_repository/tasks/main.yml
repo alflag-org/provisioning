@@ -1,11 +1,11 @@
 ---
-- name: Require the verified RC2 package platform
+- name: Require a supported Zabbix package platform
   ansible.builtin.assert:
     that:
       - ansible_facts.distribution == 'Ubuntu'
       - ansible_facts.distribution_version in zabbix_package_versions
       - ansible_facts.architecture == 'x86_64'
-    fail_msg: RC2 packages were verified for Ubuntu 24.04 and 26.04 amd64; do not substitute versions.
+    fail_msg: Zabbix packages are pinned for Ubuntu 24.04 and 26.04 amd64.
 
 - name: Create apt keyring directory
   ansible.builtin.file:
@@ -24,7 +24,7 @@
     group: root
     mode: "0644"
 
-- name: Configure the official RC repository
+- name: Configure the official stable repository
   ansible.builtin.copy:
     dest: /etc/apt/sources.list.d/zabbix-8.0.sources
     content: |
@@ -39,9 +39,9 @@
     mode: "0644"
   register: zabbix_repository_source
 
-- name: Reject every Zabbix package version except the declared RC
+- name: Pin the selected Zabbix release
   ansible.builtin.copy:
-    dest: /etc/apt/preferences.d/zabbix-8.0
+    dest: /etc/apt/preferences.d/zabbix-8.0.pref
     content: |
       Package: zabbix-*
       Pin: version {{ zabbix_package_version }}
@@ -54,13 +54,8 @@
     group: root
     mode: "0644"
 
-- name: Inspect package metadata prerequisite in check mode
-  ansible.builtin.stat:
-    path: /etc/apt/sources.list.d/zabbix-8.0.sources
-  register: zabbix_repository_existing
-
 - name: Refresh repository metadata
   ansible.builtin.apt:
     update_cache: true
     cache_valid_time: "{{ 0 if zabbix_repository_source.changed else apt_cache_valid_time | default(86400) }}"
-  when: not ansible_check_mode or zabbix_repository_existing.stat.exists
+  when: not ansible_check_mode or not zabbix_repository_source.changed

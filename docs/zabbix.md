@@ -288,15 +288,25 @@ not restored. MySQL backup monitoring remains independent of this policy.
 
 ## Update a release explicitly
 
-Normal convergence rejects installed versions different from the pinned release.
-APT preferences reject other Zabbix versions, including GA. A release change
-requires a reviewed change to exact package versions and the expected schema,
-followed by validation on a fresh isolated VM. Replace the monitoring VM for the
-release change and reapply inventory-managed configuration, accepting the loss
-of monitoring history and manual changes. Normal convergence never upgrades an
-existing schema or recreates an existing database. Reinstalling old packages
-against a newer schema is not a rollback; use a fresh VM with the selected
-release instead.
+Keep the existing monitoring VM for an in-place upgrade. Before the maintenance
+window, restore a consistent PostgreSQL backup into an isolated instance and run
+the selected server against that copy. Isolate it from agents, notification
+destinations and the production database. Verify both `dbversion` fields against
+the [pinned schema](../roles/components/zabbix_repository/defaults/main.yml) and
+check that host definitions, manual settings and historical samples survived.
+
+For cutover, stop the Zabbix server and quiesce frontend/API writes. Take a final
+backup and retain the matching packages and configuration for rollback. Change
+the APT source and pin to the reviewed release, then upgrade the server, frontend,
+SQL scripts and local agent with package auto-start suppressed. Start the new
+server and allow its database patches to finish. Verify the schema, API, retained
+data and arrival of new samples before reopening the frontend and updating the
+remaining agents. Restore the matching database, configuration and packages
+together if rollback is required. Normal server convergence checks the release
+and schema before managing the installation.
+
+See the [Zabbix package upgrade procedure](https://www.zabbix.com/documentation/8.0/en/manual/installation/upgrade/packages/debian_ubuntu)
+for the upstream maintenance steps.
 
 ## Accept the deployment
 
