@@ -3,17 +3,16 @@
   ansible.builtin.assert:
     that:
       - talos_root is match('^/')
-      - talos_config.keys() | sort == ['proxmox', 'registry']
-      - talos_config.proxmox.keys() | difference(['url', 'cluster', 'tls_server_name']) | length == 0
-      - talos_config.registry.keys() | difference(['url', 'location']) | length == 0
+      - talos_config.keys() | list == ['providers']
+      - talos_config.providers is mapping
     fail_msg: Talos requires an absolute path and non-secret endpoint settings.
 
 - name: Resolve explicitly allocated recipe targets
   ansible.builtin.set_fact:
     talos_targets: >-
-      {{ proxmox_templates | talos_cloud_config(
+      {{ talos_config.providers | talos_providers(
            fedora_images, hostvars, groups, network_dns_resolvers,
-           lookup('ansible.builtin.file', talos_operator_key_file) if proxmox_templates else '') }}
+           lookup('ansible.builtin.file', talos_operator_key_file) if talos_operator_key_file is file else '') }}
 
 - name: Create Talos source and configuration directories
   ansible.builtin.file:
@@ -46,10 +45,7 @@
 - name: Render Talos non-secret configuration
   ansible.builtin.copy:
     content: >-
-      {{ {'atlas': atlas_cli_bin,
-          'providers': {'proxmox': talos_config.proxmox | combine({'type': 'proxmox', 'cloud': talos_targets.cloud})}
-             | combine({'physical': {'type': 'managed', 'machines': talos_targets.machines}} if talos_targets.machines else {}),
-          'registry': talos_config.registry} | to_nice_yaml }}
+      {{ {'atlas': atlas_cli_bin, 'providers': talos_targets} | to_nice_yaml }}
     dest: /etc/talos/config.yml
     owner: "{{ talos_owner }}"
     group: "{{ talos_group }}"

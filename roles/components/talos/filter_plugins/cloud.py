@@ -1,5 +1,6 @@
 """Project opted-in machine allocations and service bindings for Talos."""
 
+import re
 from ipaddress import IPv4Address, IPv4Interface
 from uuid import UUID
 
@@ -36,19 +37,37 @@ def operations(host, membership):
     return policy
 
 
-def cloud_config(templates, images, hostvars, groups, dns, public_key):
-    result = {"templates": {}, "vms": {}}
-    for name, entry in templates.items():
-        if set(entry) != {"release", "node", "storage", "import_storage", "vmid"}:
+def placements(entries, images):
+    templates = {}
+    for name, entry in entries.items():
+        if not isinstance(entry, dict) or set(entry) != {"node", "storage", "import_storage", "vmid"}:
             raise AnsibleFilterError(f"{name} has invalid template fields")
-        release = str(entry["release"])
-        if release not in images:
-            raise AnsibleFilterError(f"{name} selects an unreviewed Fedora release")
-        result["templates"][name] = {
-            **entry,
-            **images[release],
-            "release": int(release),
-        }
+        pin = images.get(name)
+        if (not isinstance(pin, dict) or set(pin) != {"release", "build", "sha256"}
+                or not isinstance(pin["release"], int) or not 40 <= pin["release"] <= 999
+                or not isinstance(pin["build"], str)
+                or not re.fullmatch(r"[0-9]{1,3}\.[0-9]{1,3}", pin["build"])
+                or not isinstance(pin["sha256"], str)
+                or not re.fullmatch(r"[0-9a-f]{64}", pin["sha256"])):
+            raise AnsibleFilterError(f"{name} requires a reviewed Fedora image generation")
+        templates[name] = {**entry, **pin}
+    return templates
+
+
+def providers(sources, images, hostvars, groups, dns, public_key):
+    result = {}
+    clusters = set()
+    for alias, source in sources.items():
+        if (alias == "physical" or not re.fullmatch(r"[a-z][a-z0-9-]{0,62}", alias)
+                or source.get("type") != "proxmox"
+                or not {"url", "cluster"} <= set(source)
+                or set(source) - {"type", "url", "cluster", "tls_server_name", "templates"}
+                or source["cluster"] in clusters):
+            raise AnsibleFilterError(f"{alias} requires a distinct Proxmox cluster and endpoint")
+        clusters.add(source["cluster"])
+        endpoint = dict(source)
+        templates = placements(endpoint.pop("templates", {}), images)
+        result[alias] = {**endpoint, "cloud": {"templates": templates, "vms": {}}}
 
     used = {}
     for name in groups["all"]:
@@ -96,7 +115,11 @@ def cloud_config(templates, images, hostvars, groups, dns, public_key):
             continue
         if not {"provider_proxmox", "platform_vm"} <= membership or "platform_physical" in membership:
             raise AnsibleFilterError(f"{name} requires a Proxmox VM")
-        allocation = host["proxmox_vm"]
+        allocation = dict(host["proxmox_vm"])
+        provider = allocation.pop("provider", None)
+        if provider not in result:
+            raise AnsibleFilterError(f"{name} requires a declared Proxmox provider")
+        cloud = result[provider]["cloud"]
         if set(allocation) != {
             "template",
             "vmid",
@@ -106,7 +129,7 @@ def cloud_config(templates, images, hostvars, groups, dns, public_key):
             "bridge",
         }:
             raise AnsibleFilterError(f"{name} has invalid Proxmox allocation fields")
-        template = result["templates"].get(allocation["template"])
+        template = cloud["templates"].get(allocation["template"])
         if not template or str(template["release"]) != str(host["fedora_release"]):
             raise AnsibleFilterError(f"{name} requires a matching Fedora template")
         iface = IPv4Interface(host["network_address"])
@@ -118,7 +141,7 @@ def cloud_config(templates, images, hostvars, groups, dns, public_key):
             raise AnsibleFilterError(
                 "Select one operator SSH public key for Cloud-Init"
             )
-        result["vms"][name] = {
+        cloud["vms"][name] = {
             **allocation,
             "address": str(iface),
             "gateway": host["network_gateway"],
@@ -126,9 +149,18 @@ def cloud_config(templates, images, hostvars, groups, dns, public_key):
             "ssh_key": public_key,
             "operations": policy,
         }
-    return {"cloud": result, "machines": machines}
+    for alias, source in result.items():
+        cloud = source["cloud"]
+        ids = [entry["vmid"] for section in cloud.values() for entry in section.values()]
+        if len(set(ids)) != len(ids) or cloud["templates"].keys() & cloud["vms"].keys():
+            raise AnsibleFilterError(f"{alias} has overlapping template or VM allocations")
+    if machines:
+        result["physical"] = {"type": "managed", "machines": machines}
+    if not result:
+        raise AnsibleFilterError("Declare at least one Talos provider")
+    return result
 
 
 class FilterModule:
     def filters(self):
-        return {"talos_cloud_config": cloud_config}
+        return {"talos_providers": providers}

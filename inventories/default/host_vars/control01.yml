@@ -9,16 +9,18 @@ talos_root: /srv/talos
 talos_python_version: "3.14.6"
 # SHA-256 from the signed Fedora Cloud x86_64 CHECKSUM.
 fedora_images:
-  "45":
+  fedora-45-1-4:
+    release: 45
     build: "1.4"
     sha256: 50bdc5e70f6a24f540932d15411c1c6ae9fcfa40fb990d876d83c5cc823b2ad0
 talos_config:
-  proxmox:
-    url: https://proxmox.access.internal:8006
-    cluster: kng01-pve
-    tls_server_name: proxmox.alflag.org
-  registry:
-    url: https://registry.alflag.org
+  providers:
+    proxmox:
+      type: proxmox
+      url: https://proxmox.access.internal:8006
+      cluster: kng01-pve
+      tls_server_name: proxmox.alflag.org
+      templates: {}
 atlas:
   programs:
     provisioning:

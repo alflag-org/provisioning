@@ -6,7 +6,7 @@
     resolve_atlas: false
     resolve_talos: true
 
-- name: Deploy Talos on the control host without running synchronization
+- name: Deploy Talos on the control host
   hosts: control01
   gather_facts: true
 

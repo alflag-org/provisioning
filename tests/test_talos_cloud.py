@@ -2,7 +2,7 @@ from unittest import TestCase
 
 from ansible.errors import AnsibleFilterError
 
-from roles.components.talos.filter_plugins.cloud import cloud_config
+from roles.components.talos.filter_plugins.cloud import providers
 
 
 class AllocationTest(TestCase):
@@ -12,10 +12,14 @@ class AllocationTest(TestCase):
                 "node": "node1",
                 "storage": "images",
                 "import_storage": "staging",
-                "release": 99,
                 "vmid": 9000,
             },
         }
+        self.sources = {
+            "east": {"type": "proxmox", "url": "https://east.example", "cluster": "east-cluster",
+                     "templates": self.templates}
+        }
+        self.images = {"image": {"release": 99, "build": "1.1", "sha256": "c" * 64}}
         self.groups = {
             name: ["worker"]
             for name in ("default", "all", "platform_vm", "provider_proxmox", "infra")
@@ -29,6 +33,7 @@ class AllocationTest(TestCase):
                 "network_gateway": "192.0.2.1",
                 "talos_recipe": {"services": {}},
                 "proxmox_vm": {
+                    "provider": "east",
                     "template": "image",
                     "vmid": 111,
                     "cores": 2,
@@ -40,9 +45,9 @@ class AllocationTest(TestCase):
         }
 
     def render(self, key="ssh-ed25519 public"):
-        return cloud_config(
-            self.templates,
-            {"99": {"build": "1.1", "sha256": "c" * 64}},
+        return providers(
+            self.sources,
+            self.images,
             self.hosts,
             self.groups,
             ["192.0.2.2"],
@@ -52,10 +57,38 @@ class AllocationTest(TestCase):
     def test_only_explicit_guests_inherit_network_and_image(self):
         self.hosts["other"] = {"ansible_host": "192.0.2.11"}
         self.groups["all"].append("other")
-        result = self.render()["cloud"]
+        result = self.render()["east"]["cloud"]
         self.assertEqual(list(result["vms"]), ["worker"])
         self.assertEqual(result["vms"]["worker"]["address"], "192.0.2.10/24")
         self.assertEqual(result["templates"]["image"]["build"], "1.1")
+
+    def test_same_release_generations_do_not_retarget_hosts(self):
+        self.templates["next"] = {**self.templates["image"], "vmid": 9001}
+        self.images["next"] = {"release": 99, "build": "1.2", "sha256": "d" * 64}
+        cloud = self.render()["east"]["cloud"]
+        self.assertEqual(cloud["templates"]["next"]["build"], "1.2")
+        self.assertEqual(cloud["templates"]["image"]["build"], "1.1")
+        self.assertEqual(cloud["vms"]["worker"]["template"], "image")
+        self.templates["next"]["vmid"] = 111
+        with self.assertRaises(AnsibleFilterError):
+            self.render()
+
+    def test_image_only_provider_needs_no_operator_key(self):
+        del self.hosts["worker"]["proxmox_vm"]
+        self.assertIn("image", self.render("")["east"]["cloud"]["templates"])
+        del self.images["image"]
+        with self.assertRaises(AnsibleFilterError):
+            self.render("")
+
+    def test_allocations_are_scoped_to_the_reviewed_provider(self):
+        self.sources["west"] = {**self.sources["east"], "cluster": "west-cluster", "url": "https://west.example"}
+        result = self.render()
+        self.assertIn("worker", result["east"]["cloud"]["vms"])
+        self.assertFalse(result["west"]["cloud"]["vms"])
+        self.assertNotIn("provider", result["east"]["cloud"]["vms"]["worker"])
+        self.hosts["worker"]["proxmox_vm"]["provider"] = "other"
+        with self.assertRaises(AnsibleFilterError):
+            self.render()
 
     def test_duplicate_with_unmanaged_address(self):
         self.hosts["switch"] = {"ansible_host": "192.0.2.10"}
@@ -91,7 +124,7 @@ class AllocationTest(TestCase):
             "lifecycle": "allocation",
         }
         self.hosts["worker"]["talos_recipe"] = recipe
-        policy = self.render()["cloud"]["vms"]["worker"]["operations"]
+        policy = self.render()["east"]["cloud"]["vms"]["worker"]["operations"]
         self.assertEqual(policy, {
             **recipe, "components": ["dns-recursive", "monitoring"], "dns_zone": "example.test."
         })
@@ -120,8 +153,8 @@ class AllocationTest(TestCase):
         del self.groups["platform_vm"], self.groups["provider_proxmox"]
         self.groups["platform_physical"] = ["worker"]
         result = self.render()
-        self.assertFalse(result["cloud"]["vms"])
-        self.assertEqual(result["machines"]["worker"]["uuid"], uuid)
+        self.assertFalse(result["east"]["cloud"]["vms"])
+        self.assertEqual(result["physical"]["machines"]["worker"]["uuid"], uuid)
         self.groups["os_ubuntu"] = ["worker"]
         with self.assertRaises(AnsibleFilterError):
             self.render()

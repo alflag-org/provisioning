@@ -172,7 +172,7 @@
         - name: Verify controller commands without API requests
           ansible.builtin.command:
             argv: ["{{ atlas_cli_venv }}/bin/atlas", run, "{{ item }}", --help]
-          loop: [provision, registry-sync, host-ctl]
+          loop: [provision, host-ctl, image-ctl]
           changed_when: false
 
     - name: Activate the verified registration configuration
